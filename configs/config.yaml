@@ -1,0 +1,89 @@
+# Configuration for GHG Training Policy Experiments
+# All experimental parameters are defined here for reproducibility.
+
+data:
+  data_root: ./data/chexpert          # Path to CheXpert dataset root
+  image_size: 224                      # Resize images to 224x224
+  split_seed: 42                       # Fixed seed for patient-level split
+  train_ratio: 0.80
+  val_ratio: 0.15
+  test_ratio: 0.05
+  filter_frontal: true                 # Filter to frontal AP projections only
+  uncertain_policy: mask               # Mask uncertain labels (-1) from loss
+  labels:
+    - Atelectasis
+    - Cardiomegaly
+    - Consolidation
+    - Edema
+    - Enlarged Cardiomediastinum
+    - Fracture
+    - Lung Lesion
+    - Lung Opacity
+    - No Finding
+    - Pleural Effusion
+    - Pleural Other
+    - Pneumonia
+    - Pneumothorax
+    - Support Devices
+
+training:
+  seeds: [42, 123, 256, 512, 1024]    # Random seeds for reproducibility
+  epochs: 21                           # Epochs 0-20 (epoch 0 = pretrained baseline)
+  batch_size: 128
+  num_workers: 4
+  optimizer: AdamW
+  learning_rate: 1.0e-4
+  weight_decay: 1.0e-4
+  loss: binary_cross_entropy           # Masked binary cross-entropy
+  mixed_precision: true                # Automatic mixed precision (AMP)
+  deterministic: true                  # torch.use_deterministic_algorithms(True)
+  cudnn_benchmark: false
+
+models:
+  - name: resnet
+    architecture: resnet50
+    pretrained: imagenet
+  - name: densenet
+    architecture: densenet121
+    pretrained: imagenet
+  - name: efficientnet
+    architecture: efficientnet_b0
+    pretrained: imagenet
+
+carbon:
+  tracker: codecarbon                  # Carbon tracking tool
+  version: "3.2.1"
+  mode: offline                        # Offline mode (no API calls)
+  country_iso_code: CAN                # ISO code for grid lookup
+  intensity: 170                       # Grid carbon intensity (g CO2eq/kWh)
+                                       # Change this for your region:
+                                       #   Canada avg: 170
+                                       #   US avg: 390
+                                       #   Quebec: ~5
+                                       #   Saskatchewan: ~600
+                                       #   Germany: ~350
+                                       #   France: ~60
+
+early_stopping:
+  patience: 10                         # Epochs without improvement before stopping
+  monitor: val_loss                    # Metric to monitor
+  mode: min                            # Lower is better for val_loss
+
+evaluation:
+  threshold: 0.5                       # Classification threshold for P/R/F1
+  metrics:
+    - macro_roc_auc
+    - weighted_roc_auc
+    - macro_precision
+    - macro_recall
+    - macro_f1
+    - per_label_roc_auc
+    - per_label_precision
+    - per_label_recall
+    - per_label_f1
+
+output:
+  log_dir: ./logs
+  results_dir: ./results
+  figures_dir: ./figures
+  tables_dir: ./tables
