@@ -1,8 +1,8 @@
-# Greenhouse Gas Emissions in AI Chest Radiograph Classifier Training
+# Effect of Deep Learning Training Policy on Greenhouse Gas Emissions and Carbon Efficiency for Chest Radiograph Classification
 
 Code and analysis scripts for reproducing the experiments described in:
 
-> **Greenhouse Gas Emissions in Artificial Intelligence Chest Radiograph Classifier Training: A Comparative Analysis of Training Policies**
+> **Effect of Deep Learning Training Policy on Greenhouse Gas Emissions and Carbon Efficiency for Chest Radiograph Classification**
 
 ## Overview
 
@@ -22,7 +22,7 @@ This repository provides scripts to train three CNN architectures (ResNet-50, De
 ### Installation
 
 ```bash
-git clone https://github.com/[BLINDED]/ghg-training-policies.git
+git clone https://github.com/radiology-research-team/ghg-training-policies.git
 cd ghg-training-policies
 pip install -r requirements.txt
 ```
@@ -92,7 +92,7 @@ python analysis/generate_figures.py --results_dir results/ --output_dir figures/
 python analysis/generate_tables.py --results_dir results/ --output_dir tables/
 ```
 
-### Statistical analysis (p-values, efficiency ratios, EPA equivalencies)
+### Statistical analysis (p-values, carbon efficiency, EPA equivalencies)
 
 ```bash
 python analysis/statistical_analysis.py --results_dir results/
@@ -122,7 +122,7 @@ figures/
 ├── Figure1_training_curves.pdf
 ├── Figure2_cumulative_co2.pdf
 ├── Figure3_perlabel_heatmap.pdf
-└── FigureS1_carbon_efficiency.pdf
+└── Figure4_carbon_efficiency.pdf
 
 tables/
 ├── Table1_carbon_emissions.csv
@@ -138,13 +138,14 @@ tables/
 - Patient-level splits are fixed (seed 42) to prevent data leakage
 - Training seeds (42, 123, 256, 512, 1024) control weight initialization and data shuffle order
 - CodeCarbon tracks emissions per training and validation segment per epoch
+- Carbon efficiency is reported as AUC/kg CO₂eq (macro-AUC per kilogram of CO₂-equivalent emissions)
 
 ## Citation
 
 ```
-[BLINDED FOR REVIEW]
+[BLINDED FOR PEER REVIEW]
 ```
 
 ## License
 
-[To be determined]
+MIT License
