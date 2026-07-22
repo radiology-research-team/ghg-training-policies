@@ -59,6 +59,103 @@ def get_early_stop_epoch(df_loss, model, seed, patience=10):
     return stop_ep
 
 
+def get_early_stop_epoch_maxep(df_loss, model, seed, patience, max_epoch):
+    """Simulate early stopping with a given patience and maximum-epoch cap.
+
+    Training is limited to epochs 1..max_epoch. If the patience window does
+    not elapse before max_epoch, training stops at max_epoch.
+    """
+    mask = (df_loss["model"] == model) & (df_loss["seed"] == seed)
+    subset = df_loss[mask].sort_values("epoch")
+    subset = subset[subset["epoch"] <= max_epoch]
+
+    best_val = float("inf")
+    counter = 0
+    stop_ep = int(subset["epoch"].max())
+
+    for _, row in subset.iterrows():
+        if int(row["epoch"]) == 0:
+            continue  # epoch 0 is the pretrained baseline, not a training epoch
+        if row["val_loss"] < best_val:
+            best_val = row["val_loss"]
+            counter = 0
+        else:
+            counter += 1
+        if counter >= patience:
+            stop_ep = int(row["epoch"])
+            break
+
+    return stop_ep
+
+
+def compute_sensitivity(df_loss, df_overall):
+    """
+    Reproduce the sensitivity analysis (Supplemental Table S5 and the
+    maximum-epoch comparison reported in the Results).
+
+    For each architecture, early-stopping emissions and deployed test AUC
+    are recomputed across patience values (3, 5, 10) at a 20-epoch maximum,
+    and for patience 10 at a 15-epoch maximum. Savings are expressed
+    relative to fixed training at the corresponding maximum duration.
+
+    Returns
+    -------
+    pd.DataFrame with per-architecture, per-configuration summary rows.
+    """
+    seeds = sorted(df_loss["seed"].unique())
+    models = sorted(df_loss["model"].unique())
+    rows = []
+
+    def co2_g_at(sub, ep):
+        return sub[sub["epoch"] == ep].iloc[0]["co2_kg_cum"] * 1000
+
+    def best_ckpt_upto(sub, stop_ep):
+        window = sub[(sub["epoch"] >= 1) & (sub["epoch"] <= stop_ep)]
+        return int(window.loc[window["val_loss"].idxmin(), "epoch"])
+
+    def deployed_auc(model, seed, ep):
+        mask = ((df_overall["model"] == model) & (df_overall["seed"] == seed) &
+                (df_overall["epoch"] == ep) & (df_overall["split"] == "test"))
+        return df_overall[mask].iloc[0]["macro_roc_auc"] if mask.sum() else np.nan
+
+    configs = [(3, 20), (5, 20), (10, 20), (10, 15)]
+
+    for model in models:
+        for patience, max_ep in configs:
+            stops, es_co2, savings, aucs = [], [], [], []
+            for seed in seeds:
+                sub = df_loss[(df_loss["model"] == model) &
+                              (df_loss["seed"] == seed)].sort_values("epoch")
+                stop = get_early_stop_epoch_maxep(df_loss, model, seed,
+                                                  patience, max_ep)
+                dep = best_ckpt_upto(sub, stop)
+                es = co2_g_at(sub, stop)
+                fixed = co2_g_at(sub, max_ep)
+                stops.append(stop)
+                es_co2.append(es)
+                savings.append((fixed - es) / fixed * 100.0)
+                aucs.append(deployed_auc(model, seed, dep) if df_overall is not None
+                            else np.nan)
+
+            rows.append({
+                "model": MODEL_LABELS.get(model, model),
+                "patience": patience,
+                "max_epoch": max_ep,
+                "stop_epoch_median": int(np.median(stops)),
+                "stop_epoch_min": int(np.min(stops)),
+                "stop_epoch_max": int(np.max(stops)),
+                "co2_g_mean": np.mean(es_co2),
+                "co2_g_sd": np.std(es_co2, ddof=1),
+                "energy_wh_mean": np.mean(es_co2) / 170.0 * 1000.0,
+                "energy_wh_sd": np.std(es_co2, ddof=1) / 170.0 * 1000.0,
+                "savings_pct_mean": np.mean(savings),
+                "deployed_auc_mean": np.nanmean(aucs),
+                "deployed_auc_sd": np.nanstd(aucs, ddof=1),
+            })
+
+    return pd.DataFrame(rows)
+
+
 def compute_policy_outcomes(df_loss):
     """
     Compute outcomes for each training policy across all models and seeds.
@@ -303,6 +400,29 @@ def main():
                   f"± {sub['eff_retro_ckpt'].std(ddof=1):.1f}")
             pct = (sub['eff_es_total'].mean() / sub['eff_f20_total'].mean() - 1) * 100
             print(f"    ES vs F20 improvement:   +{pct:.0f}%")
+
+        # Sensitivity analysis (Supplemental Table S5 + max-epoch comparison)
+        print("\n=== SENSITIVITY ANALYSIS (patience 3/5/10; max-epoch 15/20) ===")
+        sens = compute_sensitivity(df_loss, df_overall)
+        for model_label in sens["model"].unique():
+            print(f"  {model_label}:")
+            msub = sens[sens["model"] == model_label]
+            for _, r in msub.iterrows():
+                stop_str = (f"{r['stop_epoch_median']} "
+                            f"({r['stop_epoch_min']}-{r['stop_epoch_max']})")
+                sav = "" if r["patience"] == 10 and r["max_epoch"] == 20 else ""
+                print(f"    patience {int(r['patience'])}, max {int(r['max_epoch'])}: "
+                      f"stop {stop_str}, "
+                      f"{r['co2_g_mean']:.1f} ± {r['co2_g_sd']:.1f} g "
+                      f"({r['energy_wh_mean']:.0f} ± {r['energy_wh_sd']:.0f} Wh), "
+                      f"savings {r['savings_pct_mean']:.1f}%, "
+                      f"AUC {r['deployed_auc_mean']:.3f} ± {r['deployed_auc_sd']:.3f}")
+
+        # Save Table S5 (patience sweep at max-epoch 20) to CSV
+        s5 = sens[sens["max_epoch"] == 20].copy()
+        s5_out = os.path.join(args.results_dir, "TableS5_sensitivity_patience.csv")
+        s5.to_csv(s5_out, index=False)
+        print(f"\n  Saved: {s5_out}")
 
     print("\nDone.")
 
