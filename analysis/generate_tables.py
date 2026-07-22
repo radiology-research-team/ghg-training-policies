@@ -2,15 +2,11 @@
 Generate manuscript tables from compiled results.
 
 Tables:
-1. Carbon emissions by training policy
-2. Overall performance at retrospective optimum
-3. Overall performance at fixed 20 epochs
+1. Carbon emissions by training policy (CO2eq and energy)
 
-Supplemental:
-S1. Per-label prevalence
-S2. Training configuration (from config)
-S3. Per-label metrics at retrospective optimum
-S4. Per-label metrics at fixed 20 epochs
+Note: Tables 2-4 and the supplemental tables are produced by
+statistical_analysis.py and compile_results.py from the same compiled
+results; this script generates the Table 1 carbon-emissions summary.
 
 Usage:
     python analysis/generate_tables.py --results_dir results/ --output_dir tables/
@@ -90,14 +86,14 @@ def table1_carbon(df_loss, output_dir):
         })
         rows.append({
             "Architecture": "",
-            "Metric": "CO2eq at Deployed Checkpoint (g)",
+            "Metric": "CO₂eq at Deployed Checkpoint (g)",
             "Retrospective Optimal": fmt(co2_checkpoints),
             "Early Stopping (patience 10)": fmt(co2_checkpoints),
             "Fixed 20 Epochs": fmt(co2_fulls),
         })
         rows.append({
             "Architecture": "",
-            "Metric": "Total CO2eq Generated (g)",
+            "Metric": "Total CO₂eq Generated (g)",
             "Retrospective Optimal": fmt(co2_fulls),
             "Early Stopping (patience 10)": fmt(co2_es_list),
             "Fixed 20 Epochs": fmt(co2_fulls),
